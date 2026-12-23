@@ -1,15 +1,12 @@
 #include <Geode/Geode.hpp>
 #include <Geode/modify/PlayLayer.hpp>
-
 using namespace geode::prelude;
-
 static int getKey(const char* id) { return (int)Mod::get()->getSettingValue<int64_t>(id); }
 static bool isEnabled() { return Mod::get()->getSettingValue<bool>("enable-custom"); }
 static ccColor3B getTint(const char* id) {
     auto c = Mod::get()->getSettingValue<ccColor4B>(id);
     return {c.r, c.g, c.b};
 }
-
 static bool isNoclip = false;
 static bool isSlowmo = false;
 static bool isSpeedup = false;
@@ -19,7 +16,6 @@ static bool isHitbox = false;
 static bool isFPS = false;
 static bool isAutoCP = false;
 static bool isAutoRestart = false;
-
 static int totalDeaths = 0;
 static int totalJumps = 0;
 static int totalAttempts = 0;
@@ -28,11 +24,9 @@ static int totalClicks = 0;
 static float levelTime = 0.f;
 static int lastGroundFrames = 999;
 static ccColor3B origColor = {255,255,255};
-
 static CCLabelBMFont* statsLabel = nullptr;
 static CCLabelBMFont* fpsLabel = nullptr;
 static CCLabelBMFont* progressLabel = nullptr;
-
 static void updateStatsLabel() {
     if (!statsLabel) return;
     float acc = 0.f;
@@ -49,7 +43,6 @@ static void updateStatsLabel() {
     ).c_str());
     statsLabel->setColor(getTint("tint-stats"));
 }
-
 class $modify(AllInOnePlayLayer, PlayLayer) {
     bool init(GJGameLevel* level, bool useReplay, bool dontCreateObjects) {
         if (!PlayLayer::init(level, useReplay, dontCreateObjects)) return false;
@@ -79,7 +72,6 @@ class $modify(AllInOnePlayLayer, PlayLayer) {
         updateStatsLabel();
         return true;
     }
-
     void update(float dt) {
         PlayLayer::update(dt);
         if (!isEnabled()) return;
@@ -122,7 +114,6 @@ class $modify(AllInOnePlayLayer, PlayLayer) {
             }
         }
     }
-
     void destroyPlayer(PlayerObject* player, GameObject* obj) {
         if (!isNoclip) {
             totalDeaths++;
@@ -136,43 +127,33 @@ class $modify(AllInOnePlayLayer, PlayLayer) {
     void doAutoRestart(float dt) {
         this->resetLevel();
     }
-
     void resetLevel() {
         levelTime = 0.f;
         lastGroundFrames = 999;
         PlayLayer::resetLevel();
     }
-
     void toggleULDM() {
         isULDM = !isULDM;
         if (isULDM) {
-            if (this->m_backgroundSprite) this->m_backgroundSprite->setVisible(false);
             if (this->m_groundLayer) this->m_groundLayer->setVisible(false);
             Notification::create("ULDM ON - FPS Naik!", NotificationIcon::Success)->show();
         } else {
-            if (this->m_backgroundSprite) this->m_backgroundSprite->setVisible(true);
             if (this->m_groundLayer) this->m_groundLayer->setVisible(true);
             Notification::create("ULDM OFF!", NotificationIcon::Success)->show();
         }
     }
-
     void toggleNoclip() {
         isNoclip = !isNoclip;
         auto tint = getTint("tint-noclip");
         if (this->m_player1) {
-            this->m_player1->m_isNoClip = isNoclip;
             if (isNoclip) {
                 this->m_player1->setColor(tint);
-                if (this->m_player1->m_baseColor) this->m_player1->m_baseColor->m_color = tint;
             } else {
                 this->m_player1->setColor(origColor);
-                if (this->m_player1->m_baseColor) this->m_player1->m_baseColor->m_color = origColor;
             }
         }
-        if (this->m_player2) this->m_player2->m_isNoClip = isNoclip;
-        Notification::create(isNoclip ? "NOCLIP ON! (Tint Custom)" : "NOCLIP OFF", NotificationIcon::Success)->show();
+        Notification::create(isNoclip ? "NOCLIP ON!" : "NOCLIP OFF", NotificationIcon::Success)->show();
     }
-
     void keyDown(enumKeyCodes key, double timestamp) {
         if (!isEnabled()) { PlayLayer::keyDown(key, timestamp); return; }
         int k = (int)key;
@@ -202,7 +183,7 @@ class $modify(AllInOnePlayLayer, PlayLayer) {
             return;
         }
         if (k == getKey("keybind-del-checkpoint")) {
-            if (this->m_isPracticeMode) { this->removeCheckpoint(); Notification::create("Checkpoint dihapus!", NotificationIcon::Success)->show(); }
+            if (this->m_isPracticeMode) { this->removeCheckpoint(false); Notification::create("Checkpoint dihapus!", NotificationIcon::Success)->show(); }
             return;
         }
         if (k == getKey("keybind-practice")) {
@@ -211,7 +192,7 @@ class $modify(AllInOnePlayLayer, PlayLayer) {
             return;
         }
         if (k == getKey("keybind-restart")) { this->resetLevel(); return; }
-        if (k == getKey("keybind-pause")) { this->pauseGame(); return; }
+        if (k == getKey("keybind-pause")) { this->pauseGame(false); return; }
         if (k == getKey("keybind-hide-ui")) {
             isHidden = !isHidden;
             if (this->m_uiLayer) this->m_uiLayer->setVisible(!isHidden);
@@ -264,7 +245,6 @@ class $modify(AllInOnePlayLayer, PlayLayer) {
         }
         PlayLayer::keyDown(key, timestamp);
     }
-
     void keyUp(enumKeyCodes key, double timestamp) {
         if (!isEnabled()) { PlayLayer::keyUp(key, timestamp); return; }
         int k = (int)key;
@@ -274,7 +254,6 @@ class $modify(AllInOnePlayLayer, PlayLayer) {
         if (k == getKey("keybind-right")) { if (this->m_player1) this->m_player1->releaseButton(PlayerButton::Right); return; }
         PlayLayer::keyUp(key, timestamp);
     }
-
     void onQuit() {
         isNoclip = false; isSlowmo = false; isSpeedup = false; isHidden = false;
         isULDM = false; isHitbox = false; isFPS = false; isAutoCP = false; isAutoRestart = false;
@@ -283,7 +262,6 @@ class $modify(AllInOnePlayLayer, PlayLayer) {
         PlayLayer::onQuit();
     }
 };
-
 $on_mod(Loaded) {
-    log::info("Custom Keybind V2 v2.0.0 loaded! ALL IN ONE ready.");
+    log::info("Custom Keybind V2 loaded!");
 }
