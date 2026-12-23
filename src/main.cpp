@@ -26,21 +26,21 @@ class $modify(AllInOnePlayLayer, PlayLayer) {
         auto ws = CCDirector::get()->getWinSize();
         clickTimes.clear();
         totalTime = 0.f;
-        fpsLabel = CCLabelBMFont::create("FPS: 0", "bigFont.fnt");
+        fpsLabel = CCLabelBMFont::create("FPS: 60", "bigFont.fnt");
         fpsLabel->setScale(0.35f);
-        fpsLabel->setOpacity(180);
+        fpsLabel->setOpacity(130);
         fpsLabel->setColor({0,255,0});
-        fpsLabel->setAnchorPoint({1.f, 1.f});
-        fpsLabel->setPosition({ ws.width - 10.f, ws.height - 10.f });
+        fpsLabel->setAnchorPoint({0.f, 1.f});
+        fpsLabel->setPosition({ 10.f, ws.height - 10.f });
         fpsLabel->setZOrder(1000);
         fpsLabel->setVisible(true);
         this->addChild(fpsLabel);
         cpsLabel = CCLabelBMFont::create("CPS: 0", "bigFont.fnt");
         cpsLabel->setScale(0.35f);
-        cpsLabel->setOpacity(180);
+        cpsLabel->setOpacity(130);
         cpsLabel->setColor({0,255,255});
-        cpsLabel->setAnchorPoint({1.f, 1.f});
-        cpsLabel->setPosition({ ws.width - 10.f, ws.height - 28.f });
+        cpsLabel->setAnchorPoint({0.f, 1.f});
+        cpsLabel->setPosition({ 10.f, ws.height - 28.f });
         cpsLabel->setZOrder(1000);
         cpsLabel->setVisible(true);
         this->addChild(cpsLabel);
@@ -48,13 +48,13 @@ class $modify(AllInOnePlayLayer, PlayLayer) {
     }
     void update(float dt) {
         PlayLayer::update(dt);
-        if (!isEnabled()) return;
         totalTime += dt;
         if (fpsLabel) {
             static float t = 0; t += dt;
             if (t >= 0.2f) {
                 t = 0;
-                int fps = (int)(1.0f / CCDirector::get()->getDeltaTime());
+                int fps = 0;
+                if (dt > 0.0001f) fps = (int)(1.0f / dt);
                 if (fps > 240) fps = 240; if (fps < 0) fps = 0;
                 fpsLabel->setString(fmt::format("FPS: {}", fps).c_str());
                 fpsLabel->setVisible(isFPS);
@@ -74,6 +74,7 @@ class $modify(AllInOnePlayLayer, PlayLayer) {
                 }
             }
         }
+        if (!isEnabled()) return;
         if (this->m_player1) {
             if (this->m_player1->m_isOnGround) {
                 lastGroundFrames = 0;
