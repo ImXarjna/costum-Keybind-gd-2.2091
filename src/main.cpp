@@ -21,7 +21,7 @@ static bool isFPS = false;
 static bool isAutoCP = false;
 static bool isAutoRestart = false;
 
-// ===== STATS - NOCLIP ACCURACY STYLE =====
+// ===== STATS =====
 static int totalDeaths = 0;
 static int totalJumps = 0;
 static int totalAttempts = 0;
@@ -109,9 +109,197 @@ class $modify(AllInOnePlayLayer, PlayLayer) {
             if (st >= 0.2f) { st = 0; updateStatsLabel(); }
         }
         if (this->m_player1) {
-            bool onGround = this->m_player1->m_isOnGround;
-            if (onGround) {
-                lastGroundFrames++;
-                if (lastGroundFrames > 10) lastGroundFrames = 10;
+            if (this->m_player1->m_isOnGround) {
+                lastGroundFrames = 0;
             } else {
-                if (lastGroundFrames < 999) lastGroundFrames =
+                lastGroundFrames = 999;
+            }
+        }
+        if (isAutoCP && this->m_isPracticeMode) {
+            static float cpT = 0; cpT += dt;
+            int interval = (int)Mod::get()->getSettingValue<int64_t>("auto-checkpoint-time");
+            if (interval <= 0) interval = 3;
+            if (cpT >= (float)interval) {
+                cpT = 0;
+                if (this->m_player1 && !this->m_player1->m_isDead) this->createCheckpoint();
+            }
+        }
+    }
+
+    void destroyPlayer(PlayerObject* player, GameObject* obj) {
+        if (!isNoclip) {
+            totalDeaths++;
+            updateStatsLabel();
+            if (isAutoRestart) {
+                this->scheduleOnce(schedule_selector(AllInOnePlayLayer::doAutoRestart), 0.3f);
+            }
+        }
+        PlayLayer::destroyPlayer(player, obj);
+    }
+    void doAutoRestart(float dt) {
+        this->resetLevel();
+    }
+
+    void resetLevel() {
+        levelTime = 0.f;
+        lastGroundFrames = 999;
+        PlayLayer::resetLevel();
+    }
+
+    void toggleULDM() {
+        isULDM = !isULDM;
+        auto gm = GameManager::get();
+        if (isULDM) {
+            gm->m_lowDetailMode = true;
+            if (this->m_backgroundSprite) this->m_backgroundSprite->setVisible(false);
+            if (this->m_groundLayer) this->m_groundLayer->setVisible(false);
+            if (this->m_objects) {
+                for (auto obj : CCArrayExt<GameObject*>(this->m_objects)) {
+                    if (!obj) continue;
+                    obj->m_hasNoGlow = true;
+                }
+            }
+            Notification::create("ULDM ON - FPS Naik!", NotificationIcon::Success)->show();
+        } else {
+            gm->m_lowDetailMode = false;
+            if (this->m_backgroundSprite) this->m_backgroundSprite->setVisible(true);
+            if (this->m_groundLayer) this->m_groundLayer->setVisible(true);
+            Notification::create("ULDM OFF!", NotificationIcon::Success)->show();
+        }
+    }
+
+    void toggleNoclip() {
+        isNoclip = !isNoclip;
+        auto tint = getTint("tint-noclip");
+        if (this->m_player1) {
+            this->m_player1->m_isNoClip = isNoclip;
+            if (isNoclip) {
+                this->m_player1->setColor(tint);
+                if (this->m_player1->m_baseColor) this->m_player1->m_baseColor->m_color = tint;
+            } else {
+                this->m_player1->setColor(origColor);
+                if (this->m_player1->m_baseColor) this->m_player1->m_baseColor->m_color = origColor;
+            }
+        }
+        if (this->m_player2) this->m_player2->m_isNoClip = isNoclip;
+        Notification::create(isNoclip ? "NOCLIP ON! (Tint Custom)" : "NOCLIP OFF", NotificationIcon::Success)->show();
+    }
+
+    void keyDown(enumKeyCodes key, double timestamp) {
+        if (!isEnabled()) { PlayLayer::keyDown(key, timestamp); return; }
+        int k = (int)key;
+        totalClicks++;
+        if (k == getKey("keybind-jump")) {
+            totalJumps++;
+            if (lastGroundFrames <= 2) {
+                framePerfect++;
+                Notification::create("FRAME PERFECT!", NotificationIcon::Success)->show();
+            }
+            lastGroundFrames = 999;
+            if (this->m_player1) this->m_player1->pushButton(PlayerButton::Jump);
+            updateStatsLabel();
+            return;
+        }
+        if (k == getKey("keybind-jump-p2")) {
+            totalJumps++;
+            if (this->m_player2) this->m_player2->pushButton(PlayerButton::Jump);
+            updateStatsLabel();
+            return;
+        }
+        if (k == getKey("keybind-left")) { if (this->m_player1) this->m_player1->pushButton(PlayerButton::Left); return; }
+        if (k == getKey("keybind-right")) { if (this->m_player1) this->m_player1->pushButton(PlayerButton::Right); return; }
+        if (k == getKey("keybind-checkpoint")) {
+            if (this->m_isPracticeMode) { this->createCheckpoint(); Notification::create("Checkpoint!", NotificationIcon::Success)->show(); }
+            else Notification::create("Masuk Practice dulu!", NotificationIcon::Warning)->show();
+            return;
+        }
+        if (k == getKey("keybind-del-checkpoint")) {
+            if (this->m_isPracticeMode) { this->removeCheckpoint(); Notification::create("Checkpoint dihapus!", NotificationIcon::Success)->show(); }
+            return;
+        }
+        if (k == getKey("keybind-practice")) {
+            this->togglePracticeMode(!this->m_isPracticeMode);
+            Notification::create(this->m_isPracticeMode ? "Practice ON" : "Practice OFF", NotificationIcon::Success)->show();
+            return;
+        }
+        if (k == getKey("keybind-restart")) { this->resetLevel(); return; }
+        if (k == getKey("keybind-pause")) { this->pauseGame(); return; }
+        if (k == getKey("keybind-hide-ui")) {
+            isHidden = !isHidden;
+            if (this->m_uiLayer) this->m_uiLayer->setVisible(!isHidden);
+            if (this->m_progressBar) this->m_progressBar->setVisible(!isHidden);
+            if (statsLabel) statsLabel->setVisible(!isHidden && Mod::get()->getSettingValue<bool>("show-stats"));
+            Notification::create(isHidden ? "UI Hidden!" : "UI Muncul!", NotificationIcon::Success)->show();
+            return;
+        }
+        if (k == getKey("keybind-noclip")) { this->toggleNoclip(); return; }
+        if (k == getKey("keybind-slowmo")) {
+            isSlowmo = !isSlowmo;
+            if (isSlowmo) { isSpeedup = false; CCDirector::get()->getScheduler()->setTimeScale(0.5f); Notification::create("Slowmo 0.5x!", NotificationIcon::Success)->show(); }
+            else { CCDirector::get()->getScheduler()->setTimeScale(1.0f); Notification::create("Normal!", NotificationIcon::Success)->show(); }
+            return;
+        }
+        if (k == getKey("keybind-speedup")) {
+            isSpeedup = !isSpeedup;
+            if (isSpeedup) { isSlowmo = false; CCDirector::get()->getScheduler()->setTimeScale(2.0f); Notification::create("Speed 2x!", NotificationIcon::Success)->show(); }
+            else { CCDirector::get()->getScheduler()->setTimeScale(1.0f); Notification::create("Normal!", NotificationIcon::Success)->show(); }
+            return;
+        }
+        if (k == getKey("keybind-uldm")) { this->toggleULDM(); return; }
+        if (k == getKey("keybind-hitbox")) {
+            isHitbox = !isHitbox;
+            GameManager::get()->m_showHitboxes = isHitbox;
+            this->m_debugDraw = isHitbox;
+            Notification::create(isHitbox ? "Hitbox ON!" : "Hitbox OFF", NotificationIcon::Success)->show();
+            return;
+        }
+        if (k == getKey("keybind-fps")) {
+            isFPS = !isFPS;
+            if (fpsLabel) fpsLabel->setVisible(isFPS);
+            Notification::create(isFPS ? "FPS ON!" : "FPS OFF", NotificationIcon::Success)->show();
+            return;
+        }
+        if (k == getKey("keybind-auto-checkpoint")) {
+            isAutoCP = !isAutoCP;
+            if (isAutoCP && !this->m_isPracticeMode) this->togglePracticeMode(true);
+            Notification::create(isAutoCP ? "Auto CP ON!" : "Auto CP OFF", NotificationIcon::Success)->show();
+            return;
+        }
+        if (k == getKey("keybind-auto-restart")) {
+            isAutoRestart = !isAutoRestart;
+            Notification::create(isAutoRestart ? "Auto Restart ON!" : "Auto Restart OFF", NotificationIcon::Success)->show();
+            return;
+        }
+        if (k == getKey("keybind-reset-stats")) {
+            totalDeaths = 0; totalJumps = 0; framePerfect = 0; totalClicks = 0; totalAttempts = 0; levelTime = 0;
+            updateStatsLabel();
+            Notification::create("Stats di-reset!", NotificationIcon::Success)->show();
+            return;
+        }
+        PlayLayer::keyDown(key, timestamp);
+    }
+
+    void keyUp(enumKeyCodes key, double timestamp) {
+        if (!isEnabled()) { PlayLayer::keyUp(key, timestamp); return; }
+        int k = (int)key;
+        if (k == getKey("keybind-jump")) { if (this->m_player1) this->m_player1->releaseButton(PlayerButton::Jump); return; }
+        if (k == getKey("keybind-jump-p2")) { if (this->m_player2) this->m_player2->releaseButton(PlayerButton::Jump); return; }
+        if (k == getKey("keybind-left")) { if (this->m_player1) this->m_player1->releaseButton(PlayerButton::Left); return; }
+        if (k == getKey("keybind-right")) { if (this->m_player1) this->m_player1->releaseButton(PlayerButton::Right); return; }
+        PlayLayer::keyUp(key, timestamp);
+    }
+
+    void onQuit() {
+        isNoclip = false; isSlowmo = false; isSpeedup = false; isHidden = false;
+        isULDM = false; isHitbox = false; isFPS = false; isAutoCP = false; isAutoRestart = false;
+        totalDeaths = 0; totalJumps = 0; framePerfect = 0; totalClicks = 0; levelTime = 0;
+        GameManager::get()->m_lowDetailMode = false;
+        GameManager::get()->m_showHitboxes = false;
+        CCDirector::get()->getScheduler()->setTimeScale(1.0f);
+        PlayLayer::onQuit();
+    }
+};
+
+$on_mod(Loaded) {
+    log::info("Custom Keybind V2 v2.0.0 loaded! ALL IN ONE ready.");
+}
