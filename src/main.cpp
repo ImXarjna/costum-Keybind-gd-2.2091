@@ -3,10 +3,6 @@
 using namespace geode::prelude;
 static int getKey(const char* id) { return (int)Mod::get()->getSettingValue<int64_t>(id); }
 static bool isEnabled() { return Mod::get()->getSettingValue<bool>("enable-custom"); }
-static ccColor3B getTint(const char* id) {
-    auto c = Mod::get()->getSettingValue<ccColor4B>(id);
-    return {c.r, c.g, c.b};
-}
 static bool isNoclip = false;
 static bool isSlowmo = false;
 static bool isSpeedup = false;
@@ -23,33 +19,25 @@ static int framePerfect = 0;
 static int totalClicks = 0;
 static float levelTime = 0.f;
 static int lastGroundFrames = 999;
-static ccColor3B origColor = {255,255,255};
 static CCLabelBMFont* statsLabel = nullptr;
 static CCLabelBMFont* fpsLabel = nullptr;
 static CCLabelBMFont* progressLabel = nullptr;
 static void updateStatsLabel() {
     if (!statsLabel) return;
-    float acc = 0.f;
-    if (totalJumps > 0) {
-        acc = (float)(totalJumps - totalDeaths) / (float)totalJumps * 100.f;
-        if (acc < 0) acc = 0;
-        if (acc > 100) acc = 100;
-    }
-    float fpPct = 0.f;
-    if (totalJumps > 0) fpPct = (float)framePerfect / (float)totalJumps * 100.f;
     statsLabel->setString(fmt::format(
-        "Deaths: {} | Attempts: {}\nJumps: {} | Clicks: {}\nAccuracy: {:.1f}% | Frame Perfect: {} ({:.1f}%)\nTime: {:.1f}s",
-        totalDeaths, totalAttempts, totalJumps, totalClicks, acc, framePerfect, fpPct, levelTime
+        "Deaths: {} | Attempts: {}\nJumps: {} | Clicks: {}\nFrame Perfect: {}\nTime: {:.1f}s",
+        totalDeaths, totalAttempts, totalJumps, totalClicks, framePerfect, levelTime
     ).c_str());
-    statsLabel->setColor(getTint("tint-stats"));
+    statsLabel->setColor({255,255,255});
 }
 class $modify(AllInOnePlayLayer, PlayLayer) {
     bool init(GJGameLevel* level, bool dontCreateObjects) {
         if (!PlayLayer::init(level, dontCreateObjects)) return false;
         auto ws = CCDirector::get()->getWinSize();
         totalAttempts++;
-        statsLabel = CCLabelBMFont::create("", "chatFont.fnt");
-        statsLabel->setScale(0.55f);
+        statsLabel = CCLabelBMFont::create("", "bigFont.fnt");
+        statsLabel->setScale(0.5f);
+        statsLabel->setColor({255,255,255});
         statsLabel->setAnchorPoint({0.f, 1.f});
         statsLabel->setPosition({10.f, ws.height - 10.f});
         statsLabel->setZOrder(1000);
@@ -63,12 +51,11 @@ class $modify(AllInOnePlayLayer, PlayLayer) {
         this->addChild(fpsLabel);
         progressLabel = CCLabelBMFont::create("0%", "bigFont.fnt");
         progressLabel->setScale(0.7f);
-        progressLabel->setColor(getTint("tint-progress"));
+        progressLabel->setColor({0,255,0});
         progressLabel->setPosition({ ws.width / 2.f, ws.height - 20.f });
         progressLabel->setZOrder(1000);
         progressLabel->setVisible(Mod::get()->getSettingValue<bool>("show-stats"));
         this->addChild(progressLabel);
-        if (this->m_player1) origColor = this->m_player1->getColor();
         updateStatsLabel();
         return true;
     }
@@ -91,7 +78,7 @@ class $modify(AllInOnePlayLayer, PlayLayer) {
         if (progressLabel && this->m_player1) {
             float pct = this->getCurrentPercent();
             progressLabel->setString(fmt::format("{:.1f}%", pct).c_str());
-            progressLabel->setColor(getTint("tint-progress"));
+            progressLabel->setColor({0,255,0});
         }
         {
             static float st = 0; st += dt;
@@ -144,14 +131,6 @@ class $modify(AllInOnePlayLayer, PlayLayer) {
     }
     void toggleNoclip() {
         isNoclip = !isNoclip;
-        auto tint = getTint("tint-noclip");
-        if (this->m_player1) {
-            if (isNoclip) {
-                this->m_player1->setColor(tint);
-            } else {
-                this->m_player1->setColor(origColor);
-            }
-        }
         Notification::create(isNoclip ? "NOCLIP ON!" : "NOCLIP OFF", NotificationIcon::Success)->show();
     }
     void keyDown(enumKeyCodes key, double timestamp) {
