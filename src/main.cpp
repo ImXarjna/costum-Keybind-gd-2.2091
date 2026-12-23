@@ -44,8 +44,8 @@ static void updateStatsLabel() {
     statsLabel->setColor(getTint("tint-stats"));
 }
 class $modify(AllInOnePlayLayer, PlayLayer) {
-    bool init(GJGameLevel* level, bool useReplay, bool dontCreateObjects) {
-        if (!PlayLayer::init(level, useReplay, dontCreateObjects)) return false;
+    bool init(GJGameLevel* level, bool dontCreateObjects) {
+        if (!PlayLayer::init(level, dontCreateObjects)) return false;
         auto ws = CCDirector::get()->getWinSize();
         totalAttempts++;
         statsLabel = CCLabelBMFont::create("", "chatFont.fnt");
