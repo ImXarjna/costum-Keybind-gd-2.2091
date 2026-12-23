@@ -9,80 +9,70 @@ static bool isSpeedup = false;
 static bool isHidden = false;
 static bool isULDM = false;
 static bool isHitbox = false;
-static bool isFPS = false;
+static bool isFPS = true;
 static bool isAutoCP = false;
 static bool isAutoRestart = false;
-static int totalDeaths = 0;
 static int totalJumps = 0;
-static int totalAttempts = 0;
 static int framePerfect = 0;
 static int totalClicks = 0;
-static float levelTime = 0.f;
 static int lastGroundFrames = 999;
-static CCLabelBMFont* statsLabel = nullptr;
+static float totalTime = 0.f;
+static std::vector<float> clickTimes;
 static CCLabelBMFont* fpsLabel = nullptr;
-static CCLabelBMFont* progressLabel = nullptr;
-static void updateStatsLabel() {
-    if (!statsLabel) return;
-    statsLabel->setString(fmt::format(
-        "Deaths: {} | Attempts: {}\nJumps: {} | Clicks: {}\nFrame Perfect: {}\nTime: {:.1f}s",
-        totalDeaths, totalAttempts, totalJumps, totalClicks, framePerfect, levelTime
-    ).c_str());
-    statsLabel->setColor({255,255,255});
-}
+static CCLabelBMFont* cpsLabel = nullptr;
 class $modify(AllInOnePlayLayer, PlayLayer) {
     bool init(GJGameLevel* level, bool dontCreateObjects) {
         if (!PlayLayer::init(level, dontCreateObjects)) return false;
         auto ws = CCDirector::get()->getWinSize();
-        totalAttempts++;
-        statsLabel = CCLabelBMFont::create("", "bigFont.fnt");
-        statsLabel->setScale(0.5f);
-        statsLabel->setColor({255,255,255});
-        statsLabel->setAnchorPoint({0.f, 1.f});
-        statsLabel->setPosition({10.f, ws.height - 10.f});
-        statsLabel->setZOrder(1000);
-        statsLabel->setVisible(Mod::get()->getSettingValue<bool>("show-stats"));
-        this->addChild(statsLabel);
+        clickTimes.clear();
+        totalTime = 0.f;
         fpsLabel = CCLabelBMFont::create("FPS: 0", "bigFont.fnt");
-        fpsLabel->setScale(0.4f);
-        fpsLabel->setPosition({ ws.width - 50.f, ws.height - 20.f });
+        fpsLabel->setScale(0.35f);
+        fpsLabel->setOpacity(180);
+        fpsLabel->setColor({0,255,0});
+        fpsLabel->setAnchorPoint({1.f, 1.f});
+        fpsLabel->setPosition({ ws.width - 10.f, ws.height - 10.f });
         fpsLabel->setZOrder(1000);
-        fpsLabel->setVisible(false);
+        fpsLabel->setVisible(true);
         this->addChild(fpsLabel);
-        progressLabel = CCLabelBMFont::create("0%", "bigFont.fnt");
-        progressLabel->setScale(0.7f);
-        progressLabel->setColor({0,255,0});
-        progressLabel->setPosition({ ws.width / 2.f, ws.height - 20.f });
-        progressLabel->setZOrder(1000);
-        progressLabel->setVisible(Mod::get()->getSettingValue<bool>("show-stats"));
-        this->addChild(progressLabel);
-        updateStatsLabel();
+        cpsLabel = CCLabelBMFont::create("CPS: 0", "bigFont.fnt");
+        cpsLabel->setScale(0.35f);
+        cpsLabel->setOpacity(180);
+        cpsLabel->setColor({0,255,255});
+        cpsLabel->setAnchorPoint({1.f, 1.f});
+        cpsLabel->setPosition({ ws.width - 10.f, ws.height - 28.f });
+        cpsLabel->setZOrder(1000);
+        cpsLabel->setVisible(true);
+        this->addChild(cpsLabel);
         return true;
     }
     void update(float dt) {
         PlayLayer::update(dt);
         if (!isEnabled()) return;
-        levelTime += dt;
-        if (isFPS && fpsLabel) {
+        totalTime += dt;
+        if (fpsLabel) {
             static float t = 0; t += dt;
-            if (t >= 0.5f) {
+            if (t >= 0.2f) {
                 t = 0;
                 int fps = (int)(1.0f / CCDirector::get()->getDeltaTime());
                 if (fps > 240) fps = 240; if (fps < 0) fps = 0;
                 fpsLabel->setString(fmt::format("FPS: {}", fps).c_str());
+                fpsLabel->setVisible(isFPS);
                 if (fps >= 50) fpsLabel->setColor({0,255,0});
                 else if (fps >= 30) fpsLabel->setColor({255,220,0});
                 else fpsLabel->setColor({255,0,0});
+                while (!clickTimes.empty() && totalTime - clickTimes.front() > 1.0f) {
+                    clickTimes.erase(clickTimes.begin());
+                }
+                int cps = (int)clickTimes.size();
+                if (cpsLabel) {
+                    cpsLabel->setString(fmt::format("CPS: {}", cps).c_str());
+                    cpsLabel->setVisible(isFPS);
+                    if (cps >= 8) cpsLabel->setColor({0,255,0});
+                    else if (cps >= 4) cpsLabel->setColor({255,220,0});
+                    else cpsLabel->setColor({0,255,255});
+                }
             }
-        }
-        if (progressLabel && this->m_player1) {
-            float pct = this->getCurrentPercent();
-            progressLabel->setString(fmt::format("{:.1f}%", pct).c_str());
-            progressLabel->setColor({0,255,0});
-        }
-        {
-            static float st = 0; st += dt;
-            if (st >= 0.2f) { st = 0; updateStatsLabel(); }
         }
         if (this->m_player1) {
             if (this->m_player1->m_isOnGround) {
@@ -103,8 +93,6 @@ class $modify(AllInOnePlayLayer, PlayLayer) {
     }
     void destroyPlayer(PlayerObject* player, GameObject* obj) {
         if (!isNoclip) {
-            totalDeaths++;
-            updateStatsLabel();
             if (isAutoRestart) {
                 this->scheduleOnce(schedule_selector(AllInOnePlayLayer::doAutoRestart), 0.3f);
             }
@@ -115,9 +103,12 @@ class $modify(AllInOnePlayLayer, PlayLayer) {
         this->resetLevel();
     }
     void resetLevel() {
-        levelTime = 0.f;
         lastGroundFrames = 999;
         PlayLayer::resetLevel();
+    }
+    void levelComplete() {
+        Notification::create(fmt::format("LEVEL COMPLETE! Frame Perfect: {}x | Jumps: {}", framePerfect, totalJumps).c_str(), NotificationIcon::Success)->show();
+        PlayLayer::levelComplete();
     }
     void toggleULDM() {
         isULDM = !isULDM;
@@ -137,21 +128,19 @@ class $modify(AllInOnePlayLayer, PlayLayer) {
         if (!isEnabled()) { PlayLayer::keyDown(key, timestamp); return; }
         int k = (int)key;
         totalClicks++;
+        clickTimes.push_back(totalTime);
         if (k == getKey("keybind-jump")) {
             totalJumps++;
             if (lastGroundFrames <= 2) {
                 framePerfect++;
-                Notification::create("FRAME PERFECT!", NotificationIcon::Success)->show();
             }
             lastGroundFrames = 999;
             if (this->m_player1) this->m_player1->pushButton(PlayerButton::Jump);
-            updateStatsLabel();
             return;
         }
         if (k == getKey("keybind-jump-p2")) {
             totalJumps++;
             if (this->m_player2) this->m_player2->pushButton(PlayerButton::Jump);
-            updateStatsLabel();
             return;
         }
         if (k == getKey("keybind-left")) { if (this->m_player1) this->m_player1->pushButton(PlayerButton::Left); return; }
@@ -176,7 +165,6 @@ class $modify(AllInOnePlayLayer, PlayLayer) {
             isHidden = !isHidden;
             if (this->m_uiLayer) this->m_uiLayer->setVisible(!isHidden);
             if (this->m_progressBar) this->m_progressBar->setVisible(!isHidden);
-            if (statsLabel) statsLabel->setVisible(!isHidden && Mod::get()->getSettingValue<bool>("show-stats"));
             Notification::create(isHidden ? "UI Hidden!" : "UI Muncul!", NotificationIcon::Success)->show();
             return;
         }
@@ -202,7 +190,8 @@ class $modify(AllInOnePlayLayer, PlayLayer) {
         if (k == getKey("keybind-fps")) {
             isFPS = !isFPS;
             if (fpsLabel) fpsLabel->setVisible(isFPS);
-            Notification::create(isFPS ? "FPS ON!" : "FPS OFF", NotificationIcon::Success)->show();
+            if (cpsLabel) cpsLabel->setVisible(isFPS);
+            Notification::create(isFPS ? "FPS / CPS ON!" : "FPS / CPS OFF", NotificationIcon::Success)->show();
             return;
         }
         if (k == getKey("keybind-auto-checkpoint")) {
@@ -217,8 +206,7 @@ class $modify(AllInOnePlayLayer, PlayLayer) {
             return;
         }
         if (k == getKey("keybind-reset-stats")) {
-            totalDeaths = 0; totalJumps = 0; framePerfect = 0; totalClicks = 0; totalAttempts = 0; levelTime = 0;
-            updateStatsLabel();
+            totalJumps = 0; framePerfect = 0; totalClicks = 0; clickTimes.clear();
             Notification::create("Stats di-reset!", NotificationIcon::Success)->show();
             return;
         }
@@ -235,8 +223,8 @@ class $modify(AllInOnePlayLayer, PlayLayer) {
     }
     void onQuit() {
         isNoclip = false; isSlowmo = false; isSpeedup = false; isHidden = false;
-        isULDM = false; isHitbox = false; isFPS = false; isAutoCP = false; isAutoRestart = false;
-        totalDeaths = 0; totalJumps = 0; framePerfect = 0; totalClicks = 0; levelTime = 0;
+        isULDM = false; isHitbox = false; isFPS = true; isAutoCP = false; isAutoRestart = false;
+        totalJumps = 0; framePerfect = 0; totalClicks = 0; clickTimes.clear();
         CCDirector::get()->getScheduler()->setTimeScale(1.0f);
         PlayLayer::onQuit();
     }
